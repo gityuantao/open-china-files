@@ -1,0 +1,24 @@
+{
+  "name": "open-china-files",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "sample": "node scripts/make-sample.mjs",
+    "build": "node scripts/licenses.mjs && tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "test": "node tests/e2e.mjs"
+  },
+  "dependencies": {
+    "ofd2pdf-ts": "^0.1.4"
+  },
+  "devDependencies": {
+    "jszip": "^3.10.2",
+    "pdfjs-dist": "^6.5.438",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "license": "UNLICENSED"
+}
