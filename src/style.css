@@ -38,6 +38,32 @@ button.link:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px;
 .file-info { margin-top: 18px; font-size: 16px; }
 .file-info h2 { font-size: 16px; margin: 0; }
 .file-info ul { padding-left: 20px; }
+#invoice { margin-top: 22px; padding: 16px clamp(12px, 3vw, 24px); background: var(--paper); font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#invoice > div:first-child { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+#invoice h2 { font-size: 21px; }
+#invoice button { padding: 7px 12px; }
+#invoice p { margin-top: 8px; color: var(--quiet); }
+#invoice .discrepancy { color: var(--seal-dark); font-weight: 600; }
+#invoice table { border-collapse: collapse; width: 100%; text-align: left; line-height: 1.4; }
+#invoice > table { margin-top: 12px; }
+#invoice :is(td, th) { padding: 5px 0; vertical-align: top; }
+#invoice th { color: var(--quiet); font-weight: 500; }
+#invoice th[scope] { width: 30%; padding-right: 12px; }
+#invoice td { font-family: system-ui, 'OCF Serif', sans-serif; }
+.line-items { margin-top: 14px; max-height: 20rem; overflow: auto; border-block: 1px solid var(--line); }
+#invoice .items th { position: sticky; top: 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+#invoice .items tr + tr { border-top: 1px solid var(--desk); }
+#invoice .items :where(td, th):not(:first-child), #invoice .totals td { text-align: right; padding-left: 8px; }
+#invoice .totals tr:last-child > * { border-top: 2px solid var(--ink); font-weight: 700; color: var(--ink); }
+@media (max-width: 560px) {
+  #invoice th[scope] { width: 34%; }
+  #invoice > table:not(.totals) td { font-size: 15px; }
+  #invoice .items td:nth-child(2) { padding-left: 0; text-align: left; }
+  #invoice .items thead { position: absolute; clip-path: inset(50%); }
+  #invoice .items tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #invoice .items td:first-child { grid-column: 1 / -1; }
+  #invoice .items td::before { content: attr(data-label); display: block; color: var(--quiet); font-size: 14px; }
+}
 #pages { width: min(980px, 100% - 24px); margin: 24px auto; display: grid; gap: 18px; }
 .page { background: var(--paper); box-shadow: 0 1px 4px #17212b33; }
 .page svg { display: block; width: 100%; height: auto; }
@@ -59,7 +85,7 @@ footer { padding: 28px 0 48px; color: var(--quiet); font-size: 15px; }
 footer p + p { margin-top: 6px; }
 @media print {
   body { background: none; }
-  header, main > .wrap, article, footer { display: none !important; }
+  header, main > .wrap, #invoice, article, footer { display: none !important; }
   #pages { width: 100%; margin: 0; display: block; }
   .page { box-shadow: none; break-after: page; }
 }

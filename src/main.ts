@@ -5,6 +5,8 @@ import sampleUrl from './sample/sample.ofd?url';
 import { explainError, explainWarnings, type Warning } from './messages';
 import { onFilesDropped, save } from './files';
 import { toSafeSvg } from './sanitize';
+import { readInvoice } from './invoice';
+import { showInvoice } from './invoice-view';
 
 const FALLBACK_FAMILY = 'OCF Serif';
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -41,6 +43,8 @@ function close() {
   current?.doc.dispose();
   current = undefined;
   pages.replaceChildren();
+  $('invoice').replaceChildren();
+  $('invoice').hidden = true;
   viewer.hidden = true;
 }
 
@@ -103,6 +107,10 @@ async function open(file: File) {
     pages.append(holder);
     observer.observe(holder);
   });
+  // Extraction is optional. A malformed tag must not prevent viewing or exporting the document.
+  const invoice = await readInvoice(doc).catch(() => undefined);
+  if (mine !== ticket) return;
+  if (invoice) showInvoice($('invoice'), invoice, baseName(file.name));
   list(seals, describeSeals(doc));
   refreshNotes();
   say(`${file.name}, ${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`);

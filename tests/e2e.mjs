@@ -7,6 +7,7 @@ import { homedir, tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
+import { examples, makeInvoice } from './invoice-fixtures.mjs';
 import { chromium } from 'playwright-core';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { makeCaj, makeKdh, makePdf as rawPdf, sampleBookmarks, samplePages } from '../scripts/caj-format.mjs';
@@ -105,6 +106,57 @@ try {
   assert.ok((await makePdf()).length > 1000);
   await context.setOffline(false);
   step('works with the network off');
+
+  const invoice = page.locator('#invoice');
+  assert.equal(await invoice.isVisible(), false);
+  // A browser can request the CSS font even if it already fetched its bytes for PDF export.
+  const font = readdirSync(join(dist, 'assets')).find(name => /^NotoSerifSC-GB2312-.*\.otf$/.test(name));
+  const requests = [];
+  const track = r => {
+    if (r.resourceType() === 'font' && r.method() === 'GET' && !r.postData() && r.url() === `${origin}${base}assets/${font}`) return;
+    if (/^https?:/.test(r.url())) requests.push([r.method(), r.url()]);
+  };
+  context.on('request', track);
+  await context.setOffline(true);
+  for (const [i, example] of examples.entries()) {
+    const { number, date, net, tax, total, special } = example;
+    await open(`invoice-${i}.ofd`, await makeInvoice(example));
+    await page.waitForSelector('.page svg');
+    assert.ok(await invoice.isVisible());
+    const type = number.length === 8 ? 'Ordinary VAT e-invoice' : `Digital VAT invoice (${special ? 'special' : 'ordinary'})`;
+    assert.deepEqual(await invoice.locator('table:not(.items) td').allTextContents(), [
+      type, number, date, '虚构茶社', 'TESTBUYER000000001', '示例陶瓷厂', 'TESTSELLER00000001', net, tax, total,
+    ]);
+    assert.deepEqual(await invoice.locator('.items td').allTextContents(), ['示例茶杯', net, i === 1 ? '10%' : '6%', tax]);
+    assert.equal(await invoice.locator('p').count(), 0);
+    const [csv] = await Promise.all([page.waitForEvent('download'), invoice.getByText('Download CSV').click()]);
+    assert.equal(csv.suggestedFilename(), `invoice-${i}-invoice.csv`);
+    const data = readFileSync(await csv.path(), 'utf8');
+    for (const value of [number, date, net, tax, total, '示例茶杯']) assert.ok(data.includes(`"${value}"`));
+    const rendered = await pdfText(await makePdf());
+    assert.ok(rendered.text.includes(number), rendered.text);
+  }
+  await page.setViewportSize({ width: 360, height: 740 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await open('conflict.ofd', await makeInvoice({ ...examples[0], attachmentTax: '7.00' }));
+  assert.match(await invoice.innerText(), /fields disagree/);
+  assert.equal(await invoice.locator('.totals td').nth(1).textContent(), '');
+  await open('check.ofd', await makeInvoice({ ...examples[1], total: '0.12', noId: true, item: '=1+2,"<img>"' }));
+  assert.match(await invoice.innerText(), /does not match/);
+  assert.match(await invoice.innerText(), /Blank fields/);
+  assert.equal(await invoice.locator('img').count(), 0);
+  // Chromium drops the 11th download in a one-second burst.
+  await page.waitForTimeout(1100);
+  const [safeCsv] = await Promise.all([page.waitForEvent('download'), invoice.getByText('Download CSV').click()]);
+  assert.ok(readFileSync(await safeCsv.path(), 'utf8').includes(`"'=1+2,""<img>"""`));
+  await open('other.ofd', await makeInvoice({ ...examples[0], title: '测试送货单' }));
+  assert.equal(await invoice.isVisible(), false);
+  assert.equal(await invoice.innerText(), '');
+  await context.setOffline(false);
+  context.off('request', track);
+  assert.deepEqual(requests, []);
+  step('4 VAT invoices, offline PDF and CSV, discrepancies, missing fields, safe text, mobile width and non-invoices');
 
   await open('broken.ofd', Buffer.from('not a zip'));
   assert.match(await status(), /not an OFD file/);
