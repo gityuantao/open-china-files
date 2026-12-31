@@ -1,5 +1,7 @@
 import { save } from './files';
-import type { Invoice } from './invoice';
+import { NO_FIGURE, type Invoice } from './invoice';
+
+const RATES: Record<string, string> = { 免税: 'Exempt', 不征税: 'Not taxable', 零税率: 'Zero-rated' };
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, value = '') {
   const el = document.createElement(tag);
@@ -34,7 +36,7 @@ export function showInvoice(target: HTMLElement, invoice: Invoice, filename: str
     ['Seller', invoice.seller], ['Seller tax ID', invoice.sellerId],
   ];
   const labels = ['Item', 'Net (CNY)', 'Tax rate', 'Tax (CNY)'];
-  const lines = invoice.lines.map(l => [l.item, l.amount, l.rate, l.tax]);
+  const lines = invoice.lines.map(l => [l.item, l.amount, RATES[l.rate] ?? l.rate, l.tax]);
   const totals = [['Before tax', invoice.net], ['VAT', invoice.tax], ['Total (CNY)', invoice.total]];
   const heading = element('div');
   const download = element('button', 'Download CSV');
@@ -55,6 +57,9 @@ export function showInvoice(target: HTMLElement, invoice: Invoice, filename: str
   }
   if (!lines.length || [...details, ...totals, ...lines].some(row => row.includes(''))) {
     target.append(element('p', 'Blank fields could not be read reliably. Check the original below.'));
+  }
+  if ([...totals, ...lines].some(row => row.includes(NO_FIGURE))) {
+    target.append(element('p', '*** is printed on the invoice itself. It means no figure is given, usually because the sale is exempt from VAT or taxed under a special scheme.'));
   }
   target.append(fields(details, 'Invoice and parties'));
   const items = element('table');

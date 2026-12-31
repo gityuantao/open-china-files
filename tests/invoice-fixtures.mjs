@@ -11,7 +11,7 @@ export const examples = [
   { source: 'page', number: '00000000000000005678', date: '2026-02-28', net: '-25.00', tax: '-1.50', total: '-26.50' },
 ];
 
-export async function makeInvoice({ source, number, date, net, tax, total, special, noId = false, attachmentTax = tax, item = '示例茶杯', title }) {
+export async function makeInvoice({ source, number, date, net, tax, total, special, noId = false, attachmentTax = tax, rate = net === '0.10' ? '10%' : '6%', item = '示例茶杯', title }) {
   const zip = await JSZip.loadAsync(readFileSync(new URL('../src/sample/sample.ofd', import.meta.url)));
   const digital = number.length === 20;
   const runs = [];
@@ -36,9 +36,9 @@ export async function makeInvoice({ source, number, date, net, tax, total, speci
   party(10, 32, 'Buyer', '虚构茶社', 'TESTBUYER000000001');
   party(digital ? 110 : 10, digital ? 32 : 108, 'Seller', '示例陶瓷厂', 'TESTSELLER00000001');
   put(20, 53, '项目名称'); put(65, 53, '规格型号'); put(141, 53, '金 额'); put(163, 53, '税率'); put(185, 53, '税 额');
-  put(10, 60, item, 'Item'); put(141, 60, net, 'Amount'); put(163, 60, net === '0.10' ? '10%' : '6%', 'TaxScheme'); put(185, 60, tax, 'TaxAmount');
+  put(10, 60, item, 'Item'); put(141, 60, net, 'Amount'); put(163, 60, rate, 'TaxScheme'); put(185, 60, tax, 'TaxAmount');
   if (digital) { put(18, 92, '合'); put(32, 92, '计'); } else put(20, 92, '合 计');
-  put(139, 92, '¥'); put(141, 92, net, 'TaxExclusiveTotalAmount'); put(185, 92, '¥' + tax, 'TaxTotalAmount');
+  put(139, 92, '¥'); put(141, 92, net, 'TaxExclusiveTotalAmount'); put(185, 92, (tax === '***' ? '' : '¥') + tax, 'TaxTotalAmount');
   put(10, 99, '价税合计（大写）'); put(145, 99, '（小写）'); put(161, 99, '¥' + total, 'TaxInclusiveTotalAmount');
   put(10, 129, '仅供测试，所有内容均为虚构');
   zip.file('Doc_0/Pages/Page_0/Content.xml', `<ofd:Page ${ns}><ofd:Content><ofd:Layer ID="5" Type="Body">${runs.join('')}</ofd:Layer></ofd:Content></ofd:Page>`);

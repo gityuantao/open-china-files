@@ -53,7 +53,7 @@ button.link:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px;
 .line-items { margin-top: 14px; max-height: 20rem; overflow: auto; border-block: 1px solid var(--line); }
 #invoice .items th { position: sticky; top: 0; background: var(--paper); border-bottom: 1px solid var(--line); }
 #invoice .items tr + tr { border-top: 1px solid var(--desk); }
-#invoice .items :where(td, th):not(:first-child), #invoice .totals td { text-align: right; padding-left: 8px; }
+#invoice .items :where(td, th):not(:first-child), #invoice .totals td { text-align: right; padding-left: 8px; white-space: nowrap; }
 #invoice .totals tr:last-child > * { border-top: 2px solid var(--ink); font-weight: 700; color: var(--ink); }
 @media (max-width: 560px) {
   #invoice th[scope] { width: 34%; }

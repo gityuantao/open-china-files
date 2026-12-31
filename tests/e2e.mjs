@@ -150,6 +150,17 @@ try {
   await page.waitForTimeout(1100);
   const [safeCsv] = await Promise.all([page.waitForEvent('download'), invoice.getByText('Download CSV').click()]);
   assert.ok(readFileSync(await safeCsv.path(), 'utf8').includes(`"'=1+2,""<img>"""`));
+  for (const [name, options] of Object.entries({
+    'exempt-page.ofd': { ...examples[1], net: '57.00', tax: '***', total: '57.00', rate: '免税' },
+    'exempt-xml.ofd': { ...examples[0], net: '57.00', tax: '***', total: '57.00', rate: '免税', attachmentTax: '0.00' },
+  })) {
+    await open(name, await makeInvoice(options));
+    assert.deepEqual((await invoice.locator('.items td').allTextContents()).slice(1), ['57.00', 'Exempt', '***'], name);
+    assert.deepEqual(await invoice.locator('.totals td').allTextContents(), ['57.00', '***', '57.00'], name);
+    const notes = await invoice.locator('p').allTextContents();
+    assert.equal(notes.length, 1, name);
+    assert.match(notes[0], /printed on the invoice itself/);
+  }
   await open('other.ofd', await makeInvoice({ ...examples[0], title: '测试送货单' }));
   assert.equal(await invoice.isVisible(), false);
   assert.equal(await invoice.innerText(), '');

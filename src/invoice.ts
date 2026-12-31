@@ -26,7 +26,13 @@ function money(s: string) {
   const [whole, fraction = ''] = raw.replaceAll(',', '').split('.');
   return `${whole}.${fraction.padEnd(2, '0')}`;
 }
-const cents = (s: string) => BigInt(s.replace('.', ''));
+// Exempt invoices print *** instead of a tax figure, and margin-scheme invoices print it as the rate.
+export const NO_FIGURE = '***';
+const noFigure = (s: string) => /^\*{2,}$/.test(compact(s)) ? NO_FIGURE : '';
+const cents = (s: string) => s === NO_FIGURE ? 0n : BigInt(s.replace('.', ''));
+
+const taxMoney = (s: string) => money(s) || noFigure(s);
+const taxRate = (s: string) => rate(s) || noFigure(s);
 
 // Both CustomTag objects and XML use the same eInvoice field names. XBRL uses longer aliases.
 type RecordData = Record<string, unknown>;
@@ -50,11 +56,11 @@ function structured(data: RecordData): Data {
     seller: text(seller.SellerName ?? data.SellerName ?? data.NameOfSeller),
     sellerId: taxId(text(seller.SellerTaxID ?? data.SellerTaxID ?? data.TaxpayerIdentificationNumberUnifiedSocialCreditCodeOfSeller)),
     net: money(text(data.TaxExclusiveTotalAmount ?? data.TotalAmountExcludingTax)),
-    tax: money(text(data.TaxTotalAmount ?? data.TotalTaxAmount)),
+    tax: taxMoney(text(data.TaxTotalAmount ?? data.TotalTaxAmount)),
     total: money(text(data.TaxInclusiveTotalAmount ?? data.TaxIncludedAmountInFigures)),
     lines: rows.map((row) => ({
       item: text(row.Item ?? row.NameOfTaxableGoodsOrServices), amount: money(text(row.Amount ?? row.AmountExcludingTax)),
-      rate: rate(text(row.TaxScheme ?? row.TaxRate)), tax: money(text(row.TaxAmount)),
+      rate: taxRate(text(row.TaxScheme ?? row.TaxRate)), tax: taxMoney(text(row.TaxAmount)),
     })),
   };
 }
@@ -129,7 +135,7 @@ function printed(items: OfdTextItem[], digital: boolean): Data {
         const cells = row.filter(t => t.x >= from && t.x < to && !/^[¥￥]$/.test(t.text));
         return cells.length === 1 ? cells[0].text : '';
       };
-      return { amount: money(column(netStart, rateStart)), rate: rate(column(rateStart, taxStart)), tax: money(column(taxStart, Infinity)) };
+      return { amount: money(column(netStart, rateStart)), rate: taxRate(column(rateStart, taxStart)), tax: taxMoney(column(taxStart, Infinity)) };
     };
     const totals = amounts(items.filter(t => sameRow(t, sum)));
     net = totals.amount;
@@ -173,7 +179,10 @@ export async function readInvoice(doc: OfdDocument): Promise<Invoice | undefined
     for (const key of ['number', 'date', 'buyer', 'buyerId', 'seller', 'sellerId', 'net', 'tax', 'total'] as const) {
       const values = data.map(d => d[key]).filter(Boolean);
       if (key !== 'buyer' && key !== 'seller' && page[key]) values.push(page[key]);
-      if (new Set(values).size > 1) {
+      // An attachment may say 0.00 where the page prints ***.
+      if (key === 'tax' && values.includes(NO_FIGURE) && values.every(v => cents(v) === 0n)) {
+        invoice.tax = NO_FIGURE;
+      } else if (new Set(values).size > 1) {
         invoice[key] = '';
         invoice.conflict = true;
       } else invoice[key] = values[0] || page[key];
