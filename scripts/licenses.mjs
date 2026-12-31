@@ -11,13 +11,14 @@ function visit(name) {
   if (!existsSync(dir)) throw new Error(`missing dependency ${name}`);
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   const texts = readdirSync(dir)
-    .filter((f) => /^(licen[cs]e|notice|copying)/i.test(f))
+    .filter((f) => /^(licen[cs]e|notice|copying)/i.test(f)) // 不匹配 FONT-NOTICES：那份字体包没有上线
     .map((f) => readFileSync(join(dir, f), 'utf8').trim());
   pkgs.set(name, { title: `${name} ${pkg.version} (${pkg.license ?? 'see below'})`, texts });
   Object.keys(pkg.dependencies ?? {}).forEach(visit);
 }
 
 visit('ofd2pdf-ts');
+visit('caj2pdf-rust');
 const sections = [...pkgs.values()].map((p) => `${'='.repeat(72)}\n${p.title}\n${'='.repeat(72)}\n\n${p.texts.join('\n\n') || 'License text not included in the package.'}`);
 const font = readFileSync(join(decodeURIComponent(root), 'public/LICENSE-NotoSerifCJK.txt'), 'utf8').trim();
 sections.push(`${'='.repeat(72)}\nNoto Serif CJK SC, subset (SIL OFL 1.1)\nCopyright (c) 2017-2024 Adobe (http://www.adobe.com/)\n${'='.repeat(72)}\n\n${font}`);

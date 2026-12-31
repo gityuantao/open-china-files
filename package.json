@@ -11,6 +11,7 @@
     "test": "node tests/e2e.mjs"
   },
   "dependencies": {
+    "caj2pdf-rust": "^0.8.1",
     "ofd2pdf-ts": "^0.1.4"
   },
   "devDependencies": {

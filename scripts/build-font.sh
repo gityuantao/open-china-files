@@ -19,3 +19,6 @@ PY
 uvx --from fonttools pyftsubset "$1" --text-file="$chars" --output-file="$here/src/assets/NotoSerifSC-GB2312.otf" \
   --layout-features= --drop-tables+=GSUB,GPOS,GDEF,DSIG --name-IDs='0,1,3,4,6,13,14' --name-languages='*' --notdef-outline
 rm -f "$chars"
+# 大字库：HN、C8 论文转 PDF 时缺一个字就会整份失败，所以带上全部基本汉字、希腊和西里尔字母、数学符号。约 9 MB，只在需要时下载。
+uvx --from fonttools pyftsubset "$1" --unicodes="20-7E,A0-24F,2B0-52F,1E00-33FF,4E00-9FFF,F900-FAFF,FE30-FE4F,FF00-FFEF" --output-file="$here/src/assets/NotoSerifSC-Wide.otf" \
+  --layout-features= --drop-tables+=GSUB,GPOS,GDEF,DSIG,VORG,vhea,vmtx --name-IDs='0,1,3,4,6,13,14' --name-languages='*' --notdef-outline

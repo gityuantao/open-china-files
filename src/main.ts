@@ -3,6 +3,7 @@ import { documentText, parseOfd, renderPageSvg, type OfdDocument } from 'ofd2pdf
 import fontUrl from './assets/NotoSerifSC-GB2312.otf?url';
 import sampleUrl from './sample/sample.ofd?url';
 import { explainError, explainWarnings, type Warning } from './messages';
+import { onFilesDropped, save } from './files';
 import { toSafeSvg } from './sanitize';
 
 const FALLBACK_FAMILY = 'OCF Serif';
@@ -107,12 +108,6 @@ async function open(file: File) {
   say(`${file.name}, ${doc.pageCount} ${doc.pageCount === 1 ? 'page' : 'pages'}`);
 }
 
-function save(data: BlobPart, type: string, name: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  Object.assign(document.createElement('a'), { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 // 转换代码和字体共约 3 MB，第一次点「Download PDF」才下载，之后一直留在内存里，断网也能用
 let converter: Promise<typeof import('ofd2pdf-ts/pdf').convertToPdf> | undefined;
 function loadConverter() {
@@ -179,12 +174,4 @@ $('sample').addEventListener('click', async () => {
   }
 });
 
-// 整个页面都能接文件，免得没对准框时浏览器直接下载走
-for (const type of ['dragover', 'dragleave', 'drop'] as const) {
-  document.addEventListener(type, (event) => {
-    event.preventDefault();
-    drop.classList.toggle('over', type === 'dragover');
-    const file = type === 'drop' ? event.dataTransfer?.files[0] : undefined;
-    if (file) void open(file);
-  });
-}
+onFilesDropped(drop, ([file]) => void open(file));

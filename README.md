@@ -1,6 +1,6 @@
 # Open China Files
 
-Opens Chinese OFD files (GB/T 33190-2016) in the browser and saves them as PDF. Files are never uploaded.
+Opens Chinese OFD files (GB/T 33190-2016) and converts CNKI papers (CAJ, KDH, NH) to PDF, all in the browser. Files are never uploaded.
 
 Site: https://gityuantao.github.io/open-china-files/
 
@@ -13,8 +13,8 @@ npm run build
 npm test            # end-to-end checks on dist/, needs Playwright's chromium headless shell
 ```
 
-- `npm run sample` rebuilds the fictional sample file.
-- `scripts/build-font.sh` rebuilds the Noto Serif subset (SIL OFL 1.1).
+- `npm run sample` rebuilds the fictional sample files.
+- `scripts/build-font.sh` rebuilds the two Noto Serif subsets (SIL OFL 1.1).
 - Third-party licenses are written to `public/licenses.txt` on every build.
 
-OFD parsing and PDF output come from [ofd2pdf-ts](https://github.com/ZiGmaX809/ofd2pdf-ts) (Apache-2.0).
+OFD parsing and PDF output come from [ofd2pdf-ts](https://github.com/ZiGmaX809/ofd2pdf-ts) (Apache-2.0). CAJ conversion comes from [caj2pdf-rust](https://github.com/rwv/caj2pdf-rust) (MIT); its optional CNKI font pack is not used or distributed here, see `vite.config.ts`.

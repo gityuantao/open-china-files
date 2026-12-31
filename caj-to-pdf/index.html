@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>CAJ to PDF: convert CNKI papers in your browser, no upload</title>
+<meta name="description" content="Convert CAJ, KDH and NH papers from CNKI to PDF without CAJViewer. Works on Mac, Windows and Linux, keeps bookmarks, and never uploads your file.">
+<link rel="canonical" href="https://gityuantao.github.io/open-china-files/caj-to-pdf/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta property="og:title" content="CAJ to PDF, without uploading">
+<meta property="og:description" content="Convert CNKI papers to PDF in your browser. Whole theses are fine.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gityuantao.github.io/open-china-files/caj-to-pdf/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Open China Files: CAJ to PDF","url":"https://gityuantao.github.io/open-china-files/caj-to-pdf/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+</head>
+<body>
+<header class="wrap"><a class="brand" href="../">Open China Files</a><nav aria-label="Tools"><a href="../">OFD</a><a href="../caj-to-pdf/" aria-current="page">CAJ</a></nav></header>
+<main>
+  <div class="wrap">
+    <h1>Convert CAJ papers to PDF</h1>
+    <p class="lead">For theses and articles downloaded from CNKI. You do not need CAJViewer, and the file stays on your device, so there is no upload to wait for.</p>
+    <div id="drop">
+      <input id="file" type="file" accept=".caj,.kdh,.nh,.hn,.pdf" multiple>
+      <label class="button" for="file">Choose CAJ files</label>
+      <p>Or drop them anywhere on this page. No file at hand? <button class="link" id="sample" type="button">Try a sample</button></p>
+    </div>
+    <p id="status" role="status"></p>
+    <ul id="jobs"></ul>
+  </div>
+</main>
+<article>
+  <div class="wrap">
+    <h2>What is a CAJ file?</h2>
+    <p>CAJ is the format of CNKI, China’s largest database of academic papers. Many dissertations there are offered as CAJ, and normally only CNKI’s own CAJViewer opens them. Older downloads may end in .kdh or .nh.</p>
+    <h2>Which files work?</h2>
+    <ul>
+      <li><strong>CAJ and KDH:</strong> the text stays searchable where the original has text. CAJ bookmarks are kept.</li>
+      <li><strong>NH, and .caj files that hold scanned pages:</strong> these convert to page images, so you cannot search or copy the text. Bookmarks are kept in most of them.</li>
+      <li><strong>NH and C8 files with typed text:</strong> this is experimental. A replacement typeface is used, so compare the PDF with the original before you quote from it.</li>
+      <li><strong>Files named .caj that are really PDFs:</strong> CNKI has many of these. They are recognised and saved with the right name.</li>
+    </ul>
+    <h2>Which files do not work?</h2>
+    <p>TEB files, encrypted files and CAA files. A CAA file is only a small link to a paper, not the paper itself. For these, open the file in <a href="https://cajviewer.cnki.net/" rel="noopener">CAJViewer</a> and print it to PDF.</p>
+    <h2>Is there a size limit?</h2>
+    <p>There is no fixed limit, because your own computer does the work. Most papers take a few seconds. A long scanned thesis can take a minute.</p>
+    <h2>Is my paper uploaded?</h2>
+    <p>No. The converter runs inside this page, and once it has converted one file, it can convert more of the same type with the internet off. More on the <a href="../privacy/">privacy page</a>.</p>
+    <p>Please respect the copyright of the papers you convert.</p>
+  </div>
+</article>
+<footer class="wrap">
+  <p><a href="../">Open an OFD file</a> · <a href="../privacy/">Privacy</a> · <a href="../licenses.txt">Open-source licenses</a> · <a href="https://github.com/gityuantao/open-china-files/issues" rel="noopener">Report a file that does not convert</a></p>
+  <p>Do not attach papers to a public report. Describe the problem instead.</p>
+</footer>
+<script type="module" src="/src/caj.ts"></script>
+</body>
+</html>

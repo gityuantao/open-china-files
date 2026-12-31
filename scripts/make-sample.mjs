@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { Encodings, Font } from '@pdf-lib/standard-fonts';
 import JSZip from 'jszip';
+import { makeCaj, sampleBookmarks, samplePages } from './caj-format.mjs';
 
 const NS = 'xmlns:ofd="http://www.ofdspec.org/2016"';
 const HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n';
@@ -78,3 +79,4 @@ const files = {
 const zip = new JSZip();
 for (const [name, xml] of Object.entries(files)) zip.file(name, HEAD + xml, { date: new Date('2026-12-31T00:00:00Z') });
 writeFileSync(new URL('../src/sample/sample.ofd', import.meta.url), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+writeFileSync(new URL('../src/sample/sample.caj', import.meta.url), makeCaj(samplePages, sampleBookmarks));
