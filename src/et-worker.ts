@@ -147,10 +147,21 @@ function rows(index: number, from: number, count: number): RowsView {
 const outsideQuotes = (formula: string, change: (part: string) => string) =>
   formula.split(/("(?:[^"]|"")*"|'(?:[^']|'')*')/).map((part, i) => i % 2 ? part : change(part)).join('');
 
+/**
+ * ET 只到 IV 列，TAX2010 这样的名称没有问题；XLSX 到 XFD 列，它就成了一个格子，Excel 会说文件损坏。
+ * 和 Excel 升级老文件时一样，前面加下划线。
+ */
+const renamed = (name: string) => /^[A-Z]{2,3}\d+$/i.test(name) && XLSX.utils.decode_col(name.replace(/\d+/, '').toUpperCase()) < 16384 ? `_${name}` : name;
+const beyondIV = (token: string) => XLSX.utils.decode_col(token.replace(/\d+/, '').toUpperCase()) > 255;
+
+/** 老文件里常有宏病毒或坏程序留下的乱码名称，写进 XLSX 会让整份文件打不开 */
+const validName = (name: string) => name.startsWith('_xlnm.') || (name.length < 256 && !/^[A-Z]{1,3}\d+$/i.test(name) && /^[\p{L}_\\][\p{L}\p{M}\p{N}_.\\?]*$/u.test(name));
+
 /** ET 最多 65536 行、256 列，整列写成 A1:A65536。XLSX 的行列更多，要写回 A:A，打印标题也只认这种写法 */
 const forXlsx = (formula: string) => outsideQuotes(formula, (part) => part
   // 2007 年就有的函数在 XLSX 里不带前缀，更新的才带
   .replace(/_xlfn\.(?=(?:SUMIFS|COUNTIFS|AVERAGEIFS?|IFERROR|CUBE[A-Z]+)\()/g, '')
+  .replace(/(?<![\p{L}\p{N}_.$\\])[A-Z]{2,3}\d+(?![\p{L}\p{N}_.(!\\])/giu, (token) => beyondIV(token) ? renamed(token) : token)
   .replace(/(\$?[A-Z]{1,2})\$?1:(\$?[A-Z]{1,2})\$?65536\b/g, '$1:$2')
   .replace(/\$?\bA(\$?\d+):\$?IV(\$?\d+)\b/g, '$1:$2'));
 
@@ -166,6 +177,9 @@ function tidy() {
   for (const name of book.SheetNames) {
     const sheet = book.Sheets[name];
     const data = sheet['!data']!;
+    // 空表的范围有时是倒着的，写的时候会报错
+    const ref = sheet['!ref'] && XLSX.utils.decode_range(sheet['!ref']);
+    if (ref && (ref.s.r > ref.e.r || ref.s.c > ref.e.c)) delete sheet['!ref'];
     // 写的时候遇到整行空白会报错
     if (sheet['!ref']) for (let r = XLSX.utils.decode_range(sheet['!ref']).e.r; r >= 0; r--) data[r] ??= [];
     for (const row of data) for (const cell of row ?? []) {
@@ -178,13 +192,20 @@ function tidy() {
   }
   const workbook = book.Workbook!;
   // 名称可以直接等于一个数字，这时 Ref 不是文字
-  workbook.Names = (workbook.Names ?? []).map((name) => ({ ...name, Ref: forXlsx(String(name.Ref ?? '')) })).filter(({ Name, Ref }) => Ref && usable(Ref) && !Name.startsWith('_xlfn.'));
+  const seen = new Set<string>();
+  workbook.Names = (workbook.Names ?? [])
+    .map((name) => ({ ...name, Name: renamed(name.Name), Ref: forXlsx(String(name.Ref ?? '')) }))
+    .filter(({ Name, Ref, Sheet }) => {
+      const key = `${Sheet ?? ''}!${Name.toLowerCase()}`;
+      if (!Ref || !usable(Ref) || !validName(Name) || Name.startsWith('_xlfn.') || seen.has(key)) return false;
+      return seen.add(key);
+    });
   // 补上的编号在别的语言里意思不同，去掉后会按完整写法存进 XLSX
   for (const id of Object.keys(CHINESE_FORMATS)) delete (book as { SSF?: Record<string, string> }).SSF?.[id];
   // 文档属性只带看得懂的几项；没填过的日期读出来是 1899 年
   const kept = ['Title', 'Subject', 'Author', 'Keywords', 'Comments', 'CreatedDate'];
   book.Props = Object.fromEntries(Object.entries(book.Props ?? {}).filter(([key, value]) =>
-    kept.includes(key) && value && !(value instanceof Date && !(value.getFullYear() > 1980))));
+    kept.includes(key) && value && (key !== 'CreatedDate' || Math.abs(new Date(value as string).getFullYear() - 2040) < 60)));
   delete (book as { Custprops?: object }).Custprops;
 }
 

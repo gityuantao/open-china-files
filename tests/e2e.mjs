@@ -363,6 +363,16 @@ try {
   latin.writeUInt16LE(6, note - 8);
   await openEt('latin.et', latin);
   assert.equal((await readXlsx((await fetchFile('#xlsx')).bytes)).Sheets['送货清单'].D3.c[0].t, 'spring');
+  // 乱码名称会让 XLSX 打不开；在 XLSX 里撞上单元格地址的名称要加下划线
+  const oddNames = Buffer.from(wpsMade);
+  for (const [from, to] of [['_xlfn.SUMIFS', 'TAX000002010'], ['_xlfn.XLOOKUP', '\x1c\x15'.padEnd(13, '0')]]) {
+    const wide = oddNames.indexOf(Buffer.from(from, 'utf16le'));
+    if (wide >= 0) oddNames.write(to, wide, 'utf16le');
+    else oddNames.write(to, oddNames.indexOf(from), 'latin1');
+  }
+  await openEt('odd-names.et', oddNames);
+  const definedNames = (await readXlsx((await fetchFile('#xlsx')).bytes)).Workbook.Names.map(({ Name }) => Name);
+  assert.deepEqual(definedNames, ['_TAX000002010', '_xlnm._FilterDatabase']);
   step('a file saved by WPS keeps Chinese dates, currency, formulas, merges, comments, links and hidden parts');
 
   const renamed = XLSX.write(made, { type: 'buffer', bookType: 'xlsx' });
