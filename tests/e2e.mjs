@@ -1,5 +1,5 @@
 // 对 dist/ 做端到端检查：子目录部署、只访问本站、渲染、PDF、文字、坏文件、恶意文件、断网。
-// 先 npm run build。可传一个目录，额外批量处理里面的 .ofd、.caj、.kdh、.nh：node tests/e2e.mjs <样本目录> [截图和 PDF 的输出目录]
+// 先 npm run build。可传一个目录，额外批量处理里面的 .ofd、.caj、.kdh、.nh、.et、.ett：node tests/e2e.mjs <样本目录> [截图和 PDF 的输出目录]
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -10,6 +10,7 @@ import JSZip from 'jszip';
 import { examples, makeInvoice } from './invoice-fixtures.mjs';
 import { chromium } from 'playwright-core';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import * as XLSX from 'xlsx';
 import { makeCaj, makeKdh, makePdf as rawPdf, sampleBookmarks, samplePages } from '../scripts/caj-format.mjs';
 import { syntheticC8, syntheticHn, syntheticNativeC8HanStyles, syntheticNativeHnbMixed } from './hnc8-fixtures.mjs';
 
@@ -81,6 +82,28 @@ const runCaj = async (files, timeout = 120_000) => {
     out.push(result);
   }
   return out;
+};
+const etUrl = `${origin}${base}et-to-xlsx/`;
+const openEt = async (name, bytes) => {
+  // 传路径时浏览器自己读文件，大文件不会因为测试工具传数据卡住页面
+  await page.setInputFiles('#file', typeof bytes === 'string' && bytes.startsWith('/') ? bytes : { name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await page.waitForFunction((n) => { const t = document.querySelector('#status').textContent; return t.includes(n) && !t.startsWith('Opening'); }, name, { timeout: 60_000 });
+};
+const fetchFile = async (button) => {
+  // Chromium 一秒内下载太多会丢
+  await page.waitForTimeout(150);
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.click(button)]);
+  return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
+};
+/** 导出的 XLSX 除了内容要对，各部分也要合规范，否则 Excel 会提示文件损坏 */
+const readXlsx = async (bytes) => {
+  const zip = await JSZip.loadAsync(bytes);
+  const sheets = await Promise.all(Object.keys(zip.files).filter((f) => /worksheets\/sheet\d+\.xml$/.test(f)).map((f) => zip.file(f).async('string')));
+  for (const xml of sheets) assert.doesNotMatch(xml, /<col [^>]*\blevel=/);
+  const workbook = await zip.file('xl/workbook.xml').async('string');
+  assert.doesNotMatch(workbook, /65536|\[\d+\]/);
+  assert.doesNotMatch(await zip.file('docProps/core.xml').async('string'), /1899/);
+  return XLSX.read(bytes, { type: 'buffer', cellNF: true, cellStyles: true });
 };
 const step = (name) => console.log(`ok  ${name}`);
 
@@ -263,6 +286,139 @@ try {
   assert.doesNotMatch(shipped, /caj2pdf-fonts-v1/);
   step('worker cannot reach other sites, unlicensed font pack is not shipped');
 
+  await page.goto(etUrl);
+  await context.setOffline(true);
+  const plain = { type: 'buffer', bookType: 'biff8' };
+  const made = XLSX.utils.book_new();
+  const first = XLSX.utils.aoa_to_sheet([
+    ['虚构清单', null, '被盖住的'], ['编号', '日期', '金额'],
+    ['000123456789012345', { t: 'n', v: 46388, z: 'yyyy"年"m"月"d"日"' }, { t: 'n', v: 1234.5, z: '"¥"#,##0.00' }],
+    ['<img src=x onerror="window.pwned=1">', { t: 'n', v: 46389, z: 'm/d/yy' }, 123456789012], ['说 "好", 行', true, { t: 'e', v: 7, w: '#DIV/0!' }], [], ['隔了一行'],
+  ]);
+  first['!merges'] = [XLSX.utils.decode_range('A1:C1')];
+  XLSX.utils.book_append_sheet(made, first, '清单');
+  XLSX.utils.book_append_sheet(made, XLSX.utils.aoa_to_sheet([]), '空表');
+  XLSX.utils.book_append_sheet(made, XLSX.utils.aoa_to_sheet([['藏起来的']]), '隐藏页');
+  made.Workbook = { Sheets: [{}, {}, { Hidden: 1 }] };
+  const et = XLSX.write(made, plain);
+  await openEt('made.et', et);
+  assert.deepEqual(await page.locator('#tabs button').allTextContents(), ['清单', '空表', '隐藏页 (hidden)']);
+  assert.deepEqual(await page.locator('#grid tbody td').allTextContents(), [
+    '虚构清单', '编号', '日期', '金额', '000123456789012345', '2027年1月1日', '¥1,234.50',
+    '<img src=x onerror="window.pwned=1">', '2027-01-02', '123456789012', '说 "好", 行', 'TRUE', '#DIV/0!', '', '', '', '隔了一行', '', '',
+  ]);
+  assert.equal(await page.locator('#grid tbody td').first().getAttribute('colspan'), '3');
+  assert.equal(await page.locator('#grid img').count(), 0);
+  const xlsx = await fetchFile('#xlsx');
+  assert.equal(xlsx.name, 'made.xlsx');
+  const back = await readXlsx(xlsx.bytes);
+  assert.deepEqual(back.SheetNames, made.SheetNames);
+  assert.equal(back.Workbook.Sheets[2].Hidden, 1);
+  assert.deepEqual(back.Sheets['清单']['!merges'], first['!merges']);
+  for (const at of ['A3', 'B3', 'C3', 'A4', 'B4', 'C4', 'A5', 'B5', 'C5']) {
+    assert.deepEqual([back.Sheets['清单'][at].t, back.Sheets['清单'][at].v], [first[at].t, first[at].v], at);
+  }
+  assert.equal(back.Sheets['清单'].B3.z, 'yyyy"年"m"月"d"日"');
+  const csv = await fetchFile('#csv');
+  assert.equal(csv.name, 'made-清单.csv');
+  assert.equal(csv.bytes.toString(), '\ufeff虚构清单,,\r\n编号,日期,金额\r\n000123456789012345,2027年1月1日,"¥1,234.50"\r\n"<img src=x onerror=""window.pwned=1"">",2027-01-02,123456789012\r\n"说 ""好"", 行",TRUE,#DIV/0!\r\n,,\r\n隔了一行,,\r\n');
+  await page.getByRole('button', { name: '空表' }).click();
+  await page.getByText('This sheet is empty.').waitFor();
+  assert.ok(await page.isDisabled('#csv'));
+  step('ET opens with the network off, XLSX and CSV match cell by cell');
+
+  // 用 WPS 12 真实另存的虚构表格，作者名等信息已抹掉
+  const wpsMade = readFileSync(new URL('./fixtures/wps.et', import.meta.url));
+  await openEt('wps.et', wpsMade);
+  assert.match(await page.textContent('#notes'), /1 chart, 1 picture, colour rules, drop-down lists/);
+  const shown = () => page.locator('#grid tbody tr').evaluateAll((rows) => rows.map((row) => [...row.cells].slice(1).map((cell) => cell.textContent)));
+  const list = await shown();
+  assert.deepEqual(list[2], ['000123456789012340', '2026年12月1日', '8:30', '龙井茶', '1', '¥12.50', '¥12.50', '12.5%']);
+  assert.deepEqual(list[8], ['合计', '51', '', '¥817.50', '']);
+  const listCsv = (await fetchFile('#csv')).bytes.toString();
+  assert.match(listCsv, /\r\n000123456789012344,2026年12月5日,12:30,𠮷字茶盘,13,¥16.50,¥214.50,62.5%\r\n/);
+  await page.getByRole('button', { name: '类型' }).click();
+  await page.getByText('闰日前').waitFor();
+  const kinds = Object.fromEntries(await shown());
+  for (const [name, text] of Object.entries({
+    小数: '3.14159265358979', 大数: '123456789012', 真: 'TRUE', 日期时间: '2026-12-31 23:59:58', 久: '1999-12-31', 除零: '#DIV/0!', 文本公式: '共5件',
+    前导零: '007', 时长: '30:15', 红负数: '-55.50', 中文大写: '1234', XLOOKUP: '1',
+  })) assert.equal(kinds[name], text, name);
+  await page.getByRole('button', { name: '隐藏行列' }).click();
+  await page.getByText('shown here in grey').waitFor();
+  const wpsXlsx = (await fetchFile('#xlsx')).bytes;
+  const wpsBook = await readXlsx(wpsXlsx);
+  const goods = wpsBook.Sheets['送货清单'];
+  assert.deepEqual([goods.B3.v, goods.B3.z, goods.G3.f, goods.D3.c[0].t, goods.F11.l.Target], [46357, 'yyyy"年"m"月"d"日"', 'E3*F3', '明前茶', 'https://example.com/']);
+  assert.deepEqual(goods['!merges'].map(XLSX.utils.encode_range), ['A1:H1', 'A9:D9', 'B11:C13']);
+  assert.deepEqual(wpsBook.Workbook.Sheets.map((sheet) => sheet.Hidden), [0, 0, 1, 0, 0]);
+  assert.ok(wpsBook.Sheets['隐藏行列']['!rows'][2].hidden && wpsBook.Sheets['隐藏行列']['!cols'][2].hidden);
+  const formulas = await (await JSZip.loadAsync(wpsXlsx)).file('xl/worksheets/sheet2.xml').async('string');
+  assert.match(formulas, /<f>_xlfn\.XLOOKUP\(/);
+  assert.match(formulas, /<f>SUMIFS\(/);
+  // 英文批注按单字节存，走的是另一条读法
+  const latin = Buffer.from(wpsMade);
+  const note = latin.indexOf(Buffer.concat([Buffer.from([0x3c, 0, 7, 0, 1]), Buffer.from('明前茶', 'utf16le')]));
+  latin.write('\0spring', note + 4, 'latin1');
+  latin.writeUInt16LE(6, note - 8);
+  await openEt('latin.et', latin);
+  assert.equal((await readXlsx((await fetchFile('#xlsx')).bytes)).Sheets['送货清单'].D3.c[0].t, 'spring');
+  step('a file saved by WPS keeps Chinese dates, currency, formulas, merges, comments, links and hidden parts');
+
+  const renamed = XLSX.write(made, { type: 'buffer', bookType: 'xlsx' });
+  await openEt('renamed.et', renamed);
+  assert.match(await page.textContent('#notes'), /already an XLSX/);
+  assert.ok((await fetchFile('#xlsx')).bytes.equals(renamed));
+  // 加密的文件在第一条记录后面有一条 FILEPASS
+  const locked = XLSX.CFB.read(et, { type: 'buffer' });
+  const stream = Buffer.from(XLSX.CFB.find(locked, 'Workbook').content);
+  const firstEnd = 4 + stream.readUInt16LE(2);
+  XLSX.CFB.utils.cfb_add(locked, '/Workbook', Buffer.concat([stream.subarray(0, firstEnd), Buffer.from([0x2f, 0, 6, 0, 0, 0, 1, 0, 2, 0]), stream.subarray(firstEnd)]));
+  const wps = XLSX.CFB.utils.cfb_new();
+  XLSX.CFB.utils.cfb_add(wps, '/WordDocument', Buffer.alloc(5000));
+  for (const [name, bytes, expected] of [
+    ['page.et', '<html><table><tr><td>404</td></tr></table></html>', /not an ET spreadsheet/], ['empty.et', '', /not an ET spreadsheet/],
+    ['locked.et', XLSX.CFB.write(locked, { type: 'buffer' }), /has a password/],
+    ['letter.et', XLSX.CFB.write(wps, { type: 'buffer' }), /text document or a slide show/], ['cut.et', et.subarray(0, et.length >> 1), /damaged/],
+  ]) {
+    await openEt(name, bytes);
+    assert.match(await status(), expected, name);
+    assert.equal(await page.isVisible('#book'), false, name);
+  }
+  step('renamed XLSX is handed back unchanged, locked, cut and wrong files give a plain message');
+
+  const many = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(many, XLSX.utils.aoa_to_sheet(Array.from({ length: 60_000 }, (_, r) => Array.from({ length: 12 }, (_, c) => c % 3 ? r * c : `第${r + 1}行${c}`))), '大表');
+  const large = XLSX.write(many, plain);
+  await page.evaluate(() => {
+    window.gap = 0;
+    let last = performance.now();
+    setInterval(() => { const now = performance.now(); window.gap = Math.max(window.gap, now - last); last = now; }, 20);
+  });
+  const folder = mkdtempSync(join(tmpdir(), 'ocf-'));
+  writeFileSync(join(folder, 'large.et'), large);
+  const begun = Date.now();
+  await openEt('large.et', join(folder, 'large.et'));
+  const openSeconds = ((Date.now() - begun) / 1000).toFixed(1);
+  assert.equal(await page.locator('#grid tbody tr').count(), 200);
+  await page.click('#more');
+  await page.waitForFunction(() => document.querySelectorAll('#grid tbody tr').length === 400);
+  assert.match(await page.textContent('#more'), /59,600 left/);
+  const largeXlsx = XLSX.read((await fetchFile('#xlsx')).bytes, { type: 'buffer' });
+  assert.equal(largeXlsx.Sheets['大表'].L60000.v, 59_999 * 11);
+  rmSync(folder, { recursive: true });
+  const etGap = await page.evaluate(() => window.gap);
+  assert.ok(etGap < 1000, `page froze for ${etGap} ms`);
+  await context.setOffline(false);
+  step(`${(large.length / 1e6).toFixed(1)} MB ET with 60,000 rows opens in ${openSeconds} s without freezing the page (longest pause ${Math.round(etGap)} ms)`);
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.click('#sample');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('sample.et'));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'ET page too wide on a phone');
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.goto(cajUrl);
+
   for (const viewport of [{ width: 360, height: 740 }, { width: 1200, height: 900 }]) {
     await page.setViewportSize(viewport);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -289,6 +445,21 @@ try {
         assert.ok(pdf, note);
         if (shots) writeFileSync(join(shots, `${name}.pdf`), pdf);
         console.log(`ok  ${name}: ${note} (${Date.now() - t} ms)`);
+      } catch (error) {
+        failed++;
+        console.log(`BAD ${name}: ${String(error.message).split('\n')[0]}`);
+      }
+    }
+    for (const name of readdirSync(samples).filter((f) => /\.ett?$/i.test(f))) {
+      await page.goto(etUrl);
+      const t = Date.now();
+      try {
+        await openEt(name, readFileSync(join(samples, name)));
+        assert.ok(await page.isVisible('#book'), await status());
+        const { bytes } = await fetchFile('#xlsx');
+        await readXlsx(bytes);
+        if (shots) writeFileSync(join(shots, `${name}.xlsx`), bytes);
+        console.log(`ok  ${await status()} ${await page.textContent('#notes')} (${Date.now() - t} ms)`);
       } catch (error) {
         failed++;
         console.log(`BAD ${name}: ${String(error.message).split('\n')[0]}`);

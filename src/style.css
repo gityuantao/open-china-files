@@ -75,6 +75,25 @@ button.link:focus-visible { outline: 3px solid var(--seal); outline-offset: 3px;
 .job .side { grid-row: 1 / span 2; grid-column: 2; }
 .job progress { grid-column: 1 / -1; width: 100%; height: 8px; accent-color: var(--seal); }
 @media (max-width: 520px) { .job { grid-template-columns: 1fr; } .job .side { grid-row: auto; grid-column: 1; order: 1; margin-top: 8px; } }
+#notes { margin-top: 16px; padding-left: 20px; }
+#tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 10px; }
+#tabs button { padding: 6px 14px; font-weight: 500; font-size: 16px; max-width: 100%; overflow-wrap: anywhere; }
+#tabs button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.hint { color: var(--quiet); font-size: 16px; margin-bottom: 10px; }
+#grid { overflow: auto; width: fit-content; min-width: min(760px, 100% - 32px); max-width: min(1200px, 100% - 32px); margin-inline: auto; max-height: 72vh; background: var(--paper); border: 1px solid var(--line); }
+#grid > p { padding: 24px; color: var(--quiet); }
+#grid table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 14px; line-height: 1.45; }
+#grid caption { position: absolute; clip-path: inset(50%); }
+#grid .numbers { width: 52px; }
+#grid :is(td, th) { border: solid var(--line); border-width: 0 1px 1px 0; padding: 4px 7px; vertical-align: top; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+#grid :is(td.n, td.d) { text-align: right; font-variant-numeric: tabular-nums; }
+#grid :is(td.b, td.e) { text-align: center; }
+#grid th, #grid thead td { background: var(--desk); color: var(--quiet); font-weight: 500; text-align: center; }
+#grid thead :is(td, th) { position: sticky; top: 0; z-index: 1; }
+#grid tbody th { position: sticky; left: 0; }
+#grid thead td { left: 0; z-index: 2; }
+#grid .was-hidden, #grid .was-hidden td { background: #f1f3f5; color: var(--quiet); }
+#more { margin-top: 12px; }
 article { background: var(--paper); margin-top: 56px; padding: 48px 0 56px; }
 article h2 { font-size: 25px; line-height: 1.25; margin: 40px 0 10px; }
 article h2:first-child { margin-top: 0; }

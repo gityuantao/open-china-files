@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { Encodings, Font } from '@pdf-lib/standard-fonts';
 import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import { makeCaj, sampleBookmarks, samplePages } from './caj-format.mjs';
 
 const NS = 'xmlns:ofd="http://www.ofdspec.org/2016"';
@@ -80,3 +81,26 @@ const zip = new JSZip();
 for (const [name, xml] of Object.entries(files)) zip.file(name, HEAD + xml, { date: new Date('2026-12-31T00:00:00Z') });
 writeFileSync(new URL('../src/sample/sample.ofd', import.meta.url), await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
 writeFileSync(new URL('../src/sample/sample.caj', import.meta.url), makeCaj(samplePages, sampleBookmarks));
+
+// ET 和 XLS 的内部结构相同（BIFF8）。WPS 存的文件会带上作者名，所以示例由这里生成
+const day = (d) => ({ t: 'n', v: 46388 + d, z: 'yyyy"年"m"月"d"日"' }); // 46388 是 2027-01-01
+const yuan = (v) => ({ t: 'n', v, z: '"¥"#,##0.00' });
+const orders = [['竹制茶盘 Bamboo tray', 120, 46], ['青瓷茶杯 Celadon cup', 480, 18.5], ['棉麻桌布 Linen cloth', 60, 72]];
+const packing = XLSX.utils.aoa_to_sheet([
+  ['装箱单 Packing list (sample)'],
+  ['单号 No.', '日期 Date', '品名 Item', '数量 Qty', '单价 Price', '金额 Amount'],
+  ...orders.map(([item, qty, price], i) => [`000000000000000${i + 1}`, day(i * 7), item, qty, yuan(price), yuan(qty * price)]),
+  ['合计 Total', null, null, orders.reduce((sum, [, qty]) => sum + qty, 0), null, yuan(orders.reduce((sum, [, qty, price]) => sum + qty * price, 0))],
+]);
+packing['!merges'] = ['A1:F1', 'A6:C6'].map(XLSX.utils.decode_range);
+packing['!cols'] = [170, 130, 190, 80, 100, 110].map((wpx) => ({ wpx }));
+const stock = XLSX.utils.aoa_to_sheet([
+  ['仓库 Warehouse', '库存 Stock', '占比 Share'],
+  ['示例一仓 Example A', 1260, { t: 'n', v: 0.7, z: '0%' }],
+  ['示例二仓 Example B', 540, { t: 'n', v: 0.3, z: '0%' }],
+]);
+stock['!cols'] = [170, 110, 100].map((wpx) => ({ wpx }));
+const workbook = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(workbook, packing, '装箱单');
+XLSX.utils.book_append_sheet(workbook, stock, '库存');
+writeFileSync(new URL('../src/sample/sample.et', import.meta.url), XLSX.write(workbook, { type: 'buffer', bookType: 'biff8' }));

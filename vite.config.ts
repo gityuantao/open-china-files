@@ -26,16 +26,37 @@ function cajEngine(): Plugin {
   };
 }
 
+/** 读 ET 时 SheetJS 的两处毛病，直接改源码。升级后写法变了会停下来 */
+function etEngine(): Plugin {
+  const changes = [
+    // 它去掉新函数名前的 _xlfn.，写进 XLSX 后 Excel 就认不出 XLOOKUP 这类函数，所以留着
+    ['if(name && name.slice(0,6) == "_xlfn." && !opts.xlfn) name = name.slice(6);', ''],
+    // 批注多读了几个字节，末尾带乱码，按记录里写明的字数截断
+    ['if(texts.length !== cchText && texts.length !== cchText*2) {', 'texts = texts.slice(0, cchText);\n\tif(texts.length !== cchText) {'],
+  ];
+  return {
+    name: 'et-engine',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/\/xlsx\/xlsx\.mjs$/.test(id)) return;
+      return changes.reduce((text, [from, to]) => {
+        if (!text.includes(from)) this.error(`SheetJS 的写法变了，升级后要重新核对：${from}`);
+        return text.replace(from, to);
+      }, code);
+    },
+  };
+}
+
 export default defineConfig({
   // 相对路径：GitHub Pages 子目录和以后的独立域名都能直接用
   base: './',
   plugins: [cajEngine()],
-  worker: { format: 'es', plugins: () => [cajEngine()] },
-  optimizeDeps: { exclude: ['caj2pdf-rust'] },
+  worker: { format: 'es', plugins: () => [cajEngine(), etEngine()] },
+  optimizeDeps: { exclude: ['caj2pdf-rust', 'xlsx'] },
   resolve: { alias: [{ find: /^pdf-lib$/, replacement: at('./src/pdf-lib-interop.js') }] },
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,
-    rollupOptions: { input: { home: at('./index.html'), caj: at('./caj-to-pdf/index.html'), privacy: at('./privacy/index.html') } },
+    rollupOptions: { input: { home: at('./index.html'), caj: at('./caj-to-pdf/index.html'), et: at('./et-to-xlsx/index.html'), privacy: at('./privacy/index.html') } },
   },
 });

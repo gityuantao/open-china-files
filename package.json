@@ -12,7 +12,8 @@
   },
   "dependencies": {
     "caj2pdf-rust": "^0.8.1",
-    "ofd2pdf-ts": "^0.1.4"
+    "ofd2pdf-ts": "^0.1.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "jszip": "^3.10.2",

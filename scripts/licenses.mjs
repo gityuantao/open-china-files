@@ -19,6 +19,7 @@ function visit(name) {
 
 visit('ofd2pdf-ts');
 visit('caj2pdf-rust');
+visit('xlsx');
 const sections = [...pkgs.values()].map((p) => `${'='.repeat(72)}\n${p.title}\n${'='.repeat(72)}\n\n${p.texts.join('\n\n') || 'License text not included in the package.'}`);
 const font = readFileSync(join(decodeURIComponent(root), 'public/LICENSE-NotoSerifCJK.txt'), 'utf8').trim();
 sections.push(`${'='.repeat(72)}\nNoto Serif CJK SC, subset (SIL OFL 1.1)\nCopyright (c) 2017-2024 Adobe (http://www.adobe.com/)\n${'='.repeat(72)}\n\n${font}`);
