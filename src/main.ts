@@ -182,4 +182,7 @@ $('sample').addEventListener('click', async () => {
   }
 });
 
-onFilesDropped(drop, ([file]) => void open(file));
+onFilesDropped(drop, (files) => {
+  if (files.length > 1) return say('This page opens one file at a time. To convert them all, use “OFD batch” at the top.', true);
+  void open(files[0]);
+});

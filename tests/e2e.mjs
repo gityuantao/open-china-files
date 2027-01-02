@@ -63,6 +63,15 @@ const pdfText = async (bytes) => {
   }
   return { pages: pdf.numPages, bookmarks: (await pdf.getOutline() ?? []).map((b) => b.title), text: out.replace(/\s/g, ''), missingFonts: [...missing] };
 };
+const batchUrl = `${origin}${base}ofd-to-pdf/`;
+const sampleOfd = readFileSync(new URL('../src/sample/sample.ofd', import.meta.url));
+const ofdFile = (name, bytes) => ({ name, mimeType: 'application/ofd', buffer: Buffer.from(bytes) });
+const batchDone = () => page.waitForFunction(() => document.querySelector('#work').hidden && document.querySelector('#status').textContent, null, { timeout: 300_000 });
+/** 页面主线程自己用掉的 CPU 毫秒数。不看实际时间：机器一忙，空白页也会停顿一两秒 */
+const cdp = await context.newCDPSession(page);
+await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+const mainThread = async () => (await cdp.send('Performance.getMetrics')).metrics.find(({ name }) => name === 'TaskDuration').value * 1000;
+const cpuSince = async (start) => Math.round(await mainThread() - start);
 const cajUrl = `${origin}${base}caj-to-pdf/`;
 const cajFile = (name, bytes) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
 /** 放进文件，等全部结束，返回每一行的说明和下载到的 PDF */
@@ -208,6 +217,135 @@ try {
   assert.equal(await page.locator('#pages script, #pages [onload], #pages [onerror]').count(), 0);
   step('a hostile file cannot run scripts');
 
+  await page.goto(origin + base);
+  await page.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    for (const name of ['a.ofd', 'b.ofd']) dataTransfer.items.add(new File(['x'], name));
+    document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  assert.match(await status(), /one file at a time/);
+
+  // 批量转 PDF。第一次就断网：说清是程序没下载到，联网后能接着转
+  await page.getByText('Turn them all into PDF at once').click();
+  await page.waitForURL(batchUrl);
+  await context.setOffline(true);
+  await page.setInputFiles('#file', ofdFile('first.ofd', sampleOfd));
+  await page.getByText('could not be loaded').waitFor();
+  assert.equal(await page.locator('#failed li').count(), 0);
+  problems.length = 0;
+  await context.setOffline(false);
+  await page.click('#rest');
+  await batchDone();
+  assert.equal(await status(), '1 file converted.');
+  assert.equal(await page.isVisible('#zip'), false);
+  const single = await fetchFile('#converted button');
+  assert.equal(single.name, 'first.pdf');
+  // Worker 里换了 XML 解析器，结果要和首页一致
+  assert.deepEqual(await pdfText(single.bytes), got);
+  await page.click('#clear');
+  assert.equal(await page.isVisible('#batch'), false);
+  step('batch page recovers from a failed first load, PDF text equals the viewer');
+
+  await context.setOffline(true);
+  const numbers = Array.from({ length: 50 }, (_, i) => String(70000000 + i));
+  const fifty = await Promise.all(numbers.map(async (number, i) => {
+    if (i === 20) return ofdFile('20.ofd', 'not a zip');
+    return ofdFile({ 30: 'same.ofd', 31: 'same.ofd', 32: 'SAME.ofd' }[i] ?? `${i}.ofd`, await makeInvoice({ ...examples[i % 4], number }));
+  }));
+  const fiftyCpu = await mainThread();
+  const fiftyStarted = Date.now();
+  await page.setInputFiles('#file', fifty.toReversed());
+  await batchDone();
+  const fiftySeconds = ((Date.now() - fiftyStarted) / 1000).toFixed(1);
+  const fiftyBusy = await cpuSince(fiftyCpu);
+  assert.ok(fiftyBusy < 1000, `page was busy for ${fiftyBusy} ms`);
+  assert.match(await status(), /^49 files converted, 1 failed\. The reason is below/);
+  assert.deepEqual(await page.locator('#failed li').allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, ' '))), ['20.ofd This file is not an OFD file, or it was cut off during download. Ask the sender for the original .ofd file.']);
+  const listed = await page.locator('#converted strong').allTextContents();
+  assert.deepEqual(listed.slice(0, 3), ['0.ofd', '1.ofd', '2.ofd']);
+  const zipped = await fetchFile('#zip');
+  assert.equal(zipped.name, 'ofd-to-pdf.zip');
+  const archive = await JSZip.loadAsync(zipped.bytes);
+  const names = Object.keys(archive.files);
+  assert.equal(names.length, 49);
+  assert.equal(new Set(names.map((name) => name.toLowerCase())).size, 49);
+  assert.ok(Math.abs(archive.files['0.pdf'].date.getTime() - new Date().getTimezoneOffset() * -60_000 - Date.now()) < 120_000);
+  const inZip = [];
+  for (const name of names) inZip.push((await pdfText(await archive.file(name).async('nodebuffer'))).text.match(/7\d{7}/)[0]);
+  assert.deepEqual(inZip.toSorted(), numbers.filter((_, i) => i !== 20));
+  const merged = await fetchFile('#merge');
+  assert.equal(merged.name, 'merged.pdf');
+  const whole = await pdfText(merged.bytes);
+  assert.equal(whole.pages, 49);
+  assert.deepEqual(whole.missingFonts, []);
+  assert.deepEqual(whole.text.match(/发票号码：7\d{7}/g).map((text) => text.slice(5)), inZip);
+  step(`50 OFD files convert in ${fiftySeconds} s with the network off, 1 broken and 3 with the same name (page busy for ${fiftyBusy} ms), ZIP and merged PDF are complete and in order`);
+
+  await page.click('#clear');
+  await page.setInputFiles('#file', fifty.slice(0, 20));
+  // 转得太快，只能在页面里盯着进度点
+  await page.waitForFunction(() => document.querySelector('#bar').value >= 3 && (document.querySelector('#cancel').click(), true));
+  await batchDone();
+  const ready = await page.locator('#converted button').count();
+  assert.ok(ready >= 3 && ready < 20, String(ready));
+  assert.equal(await status(), `Stopped. ${ready} files converted, ${20 - ready} not started.`);
+  assert.equal(Object.keys((await JSZip.loadAsync((await fetchFile('#zip')).bytes)).files).length, ready);
+  await page.click('#rest');
+  await batchDone();
+  assert.equal(await status(), '20 files converted.');
+  await context.setOffline(false);
+  step('a batch can be cancelled, kept and resumed');
+
+  // 一份拖很久的文件：能跳过，别的照转；转的时候还能继续添加
+  const slow = await JSZip.loadAsync(sampleOfd);
+  const pageXml = await slow.file(at).async('string');
+  const docXml = await slow.file('Doc_0/Document.xml').async('string');
+  slow.file(at, pageXml.replace(/(<ofd:Layer [^>]*>)([\s\S]*)(<\/ofd:Layer>)/, (_, head, body, tail) => head + body.repeat(40) + tail));
+  slow.file('Doc_0/Document.xml', docXml.replace(/<ofd:Page ID="1"[^>]*>/, (tag) => Array.from({ length: 300 }, (_, i) => tag.replace('"1"', `"${1000 + i}"`)).join('')));
+  const lockedOfd = Buffer.from(sampleOfd);
+  for (const [mark, offset] of [['PK\x03\x04', 6], ['PK\x01\x02', 8]]) for (let i = -1; (i = lockedOfd.indexOf(mark, i + 1, 'latin1')) >= 0;) lockedOfd[i + offset] |= 1;
+  await page.click('#clear');
+  await page.setInputFiles('#file', [ofdFile('1-slow.ofd', await slow.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })), ofdFile('2-locked.ofd', lockedOfd), ofdFile('3-文件：名.ofd', sampleOfd)]);
+  await page.getByRole('button', { name: 'Skip' }).waitFor({ timeout: 15_000 });
+  await page.setInputFiles('#file', ofdFile('0-late.ofd', sampleOfd));
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await batchDone();
+  assert.deepEqual(await page.locator('#failed .note').allTextContents(), ['You skipped this file.', 'This file is password protected. This page cannot open encrypted OFD files yet.']);
+  assert.deepEqual(Object.keys((await JSZip.loadAsync((await fetchFile('#zip')).bytes)).files), ['3-文件：名.pdf', '0-late.pdf']);
+  await page.setViewportSize({ width: 360, height: 740 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'batch page too wide on a phone');
+  // 图元特别多的页面，引擎原来的写法会把调用栈撑爆
+  const line = '<ofd:PathObject ID="9" Boundary="10 10 9 9" LineWidth="0.1"><ofd:AbbreviatedData>M 0 0 L 9 9</ofd:AbbreviatedData></ofd:PathObject>';
+  const dense = await JSZip.loadAsync(sampleOfd);
+  dense.file(at, pageXml.replace('</ofd:Layer>', () => `${line.repeat(25_000)}<ofd:PageBlock>${line.repeat(25_000)}</ofd:PageBlock></ofd:Layer>`));
+  const denseOfd = await dense.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  await page.click('#clear');
+  await page.setInputFiles('#file', ofdFile('dense.ofd', denseOfd));
+  await batchDone();
+  assert.equal(await status(), '1 file converted.', await page.locator('#failed').innerText());
+  // 页面损坏时引擎会悄悄给空白页：全坏算失败，坏一部分要写明
+  const lost = await JSZip.loadAsync(sampleOfd);
+  lost.file(at, pageXml.slice(0, 6000));
+  const partly = await JSZip.loadAsync(sampleOfd);
+  partly.file('Doc_0/Document.xml', docXml.replace(/<ofd:Page ID="1"[^>]*>/, (tag) => tag + tag.replace('"1"', '"2"').replace('Page_0', 'Page_9')));
+  const flipped = Buffer.from(sampleOfd);
+  flipped.fill(0xff, flipped.indexOf('OFD.xml') + 27, flipped.indexOf('OFD.xml') + 87);
+  await page.click('#clear');
+  await page.setInputFiles('#file', [ofdFile('1-lost.ofd', await lost.generateAsync({ type: 'nodebuffer' })), ofdFile('2-partly.ofd', await partly.generateAsync({ type: 'nodebuffer' })), ofdFile('3-flipped.ofd', flipped)]);
+  await batchDone();
+  assert.match(await page.locator('#failed .note').nth(0).textContent(), /^The pages in this file are damaged/);
+  assert.match(await page.locator('#failed .note').nth(1).textContent(), /^This file is damaged or encrypted/);
+  assert.match(await page.locator('#converted .note').textContent(), /^2 pages, \d+ KB\. A page or its background is damaged/);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.goto(origin + base);
+  await open('lost.ofd', await lost.generateAsync({ type: 'nodebuffer' }));
+  assert.match(await page.textContent('#notes'), /background is damaged/);
+  await open('locked.ofd', lockedOfd);
+  assert.match(await status(), /password protected/);
+  await open('dense.ofd', denseOfd);
+  assert.equal((await pdfText(await makePdf())).pages, 1);
+  step('a slow file can be skipped, locked and damaged files are explained, files can be added while converting');
+
   await page.goto(cajUrl);
   await page.click('#sample');
   await page.waitForSelector('.job .main');
@@ -249,25 +387,21 @@ try {
   const temp = mkdtempSync(join(tmpdir(), 'ocf-'));
   const big = join(temp, 'big.caj');
   writeFileSync(big, makeCaj(samplePages, sampleBookmarks, 150_000_000));
-  await page.evaluate(() => {
-    window.gap = 0;
-    let last = performance.now();
-    setInterval(() => { const now = performance.now(); window.gap = Math.max(window.gap, now - last); last = now; }, 20);
-  });
   const jobs = await page.locator('.job').count();
+  const cajCpu = await mainThread();
   await page.setInputFiles('#file', big);
   const started = Date.now();
   await page.locator('.job').nth(jobs).locator('.main').waitFor();
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  const gap = await page.evaluate(() => window.gap);
-  assert.ok(gap < 1000, `page froze for ${gap} ms`);
+  const busy = await cpuSince(cajCpu);
+  assert.ok(busy < 1000, `page was busy for ${busy} ms`);
   writeFileSync(join(temp, 'next.caj'), good);
   await page.setInputFiles('#file', [big, join(temp, 'next.caj')]);
   await page.locator('.job').nth(jobs + 1).getByRole('button', { name: 'Cancel' }).click();
   await page.locator('.job').nth(jobs + 2).locator('.main').waitFor();
   assert.equal(await page.locator('.job').nth(jobs + 1).locator('.note').textContent(), 'Cancelled');
   rmSync(temp, { recursive: true });
-  step(`150 MB file converts in ${seconds} s without freezing the page (longest pause ${Math.round(gap)} ms), cancel works`);
+  step(`150 MB file converts in ${seconds} s without freezing the page (page busy for ${busy} ms), cancel works`);
 
   await context.setOffline(true);
   const [offline] = await runCaj([cajFile('offline.nh', syntheticHn())]);
@@ -400,13 +534,9 @@ try {
   const many = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(many, XLSX.utils.aoa_to_sheet(Array.from({ length: 60_000 }, (_, r) => Array.from({ length: 12 }, (_, c) => c % 3 ? r * c : `第${r + 1}行${c}`))), '大表');
   const large = XLSX.write(many, plain);
-  await page.evaluate(() => {
-    window.gap = 0;
-    let last = performance.now();
-    setInterval(() => { const now = performance.now(); window.gap = Math.max(window.gap, now - last); last = now; }, 20);
-  });
   const folder = mkdtempSync(join(tmpdir(), 'ocf-'));
   writeFileSync(join(folder, 'large.et'), large);
+  const etCpu = await mainThread();
   const begun = Date.now();
   await openEt('large.et', join(folder, 'large.et'));
   const openSeconds = ((Date.now() - begun) / 1000).toFixed(1);
@@ -417,10 +547,10 @@ try {
   const largeXlsx = XLSX.read((await fetchFile('#xlsx')).bytes, { type: 'buffer' });
   assert.equal(largeXlsx.Sheets['大表'].L60000.v, 59_999 * 11);
   rmSync(folder, { recursive: true });
-  const etGap = await page.evaluate(() => window.gap);
-  assert.ok(etGap < 1000, `page froze for ${etGap} ms`);
+  const etBusy = await cpuSince(etCpu);
+  assert.ok(etBusy < 1000, `page was busy for ${etBusy} ms`);
   await context.setOffline(false);
-  step(`${(large.length / 1e6).toFixed(1)} MB ET with 60,000 rows opens in ${openSeconds} s without freezing the page (longest pause ${Math.round(etGap)} ms)`);
+  step(`${(large.length / 1e6).toFixed(1)} MB ET with 60,000 rows opens in ${openSeconds} s without freezing the page (page busy for ${etBusy} ms)`);
 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.click('#sample');

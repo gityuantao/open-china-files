@@ -47,16 +47,43 @@ function etEngine(): Plugin {
   };
 }
 
+/**
+ * ofd2pdf-ts 的改动，升级后写法变了会停下来：
+ * 1. 图元很多的页面，它把全部指令一次摊成函数参数，调用栈会爆（Worker 里更早）。改成分批、逐个放。
+ * 2. 只改 Worker 里的：内联 Worker 是 blob，没有相对地址，动态加载的 XML 解析器和 wasm 都会找不到。
+ */
+function ofdEngine({ inWorker }: { inWorker: boolean }): Plugin {
+  const everywhere = [['if(!a){n.push(...i);return}', 'if(!a){for(const ocfOp of i)n.push(ocfOp);return}']];
+  const pdfOnly = [['t.pushOperators(...r.operators)', '(()=>{for(let i=0;i<r.operators.length;i+=5000)t.pushOperators(...r.operators.slice(i,i+5000))})()']];
+  if (inWorker) {
+    everywhere.push(['await(import(`@xmldom/xmldom`))', 'ocfXmldom']);
+    pdfOnly.push(['new URL(`../assets/wasm/harfbuzz-subset.wasm.gz`,import.meta.url),t=await fetch(e)', '{href:``},t=new Response(globalThis.ocfSubsetter)']);
+  }
+  return {
+    name: 'ofd-engine',
+    enforce: 'pre',
+    transform(code, id) {
+      const isPdf = /\/ofd2pdf-ts\/dist\/pdf\.browser\.js$/.test(id);
+      if (!isPdf && !/\/ofd2pdf-ts\/dist\/warnings-\w+\.js$/.test(id)) return;
+      const changed = [...everywhere, ...(isPdf ? pdfOnly : [])].reduce((text, [from, to]) => {
+        if (!text.includes(from)) this.error(`ofd2pdf-ts 的写法变了，升级后要重新核对：${from}`);
+        return text.replace(from, () => to);
+      }, code);
+      return inWorker ? `import * as ocfXmldom from '@xmldom/xmldom';\n${changed}` : changed;
+    },
+  };
+}
+
 export default defineConfig({
   // 相对路径：GitHub Pages 子目录和以后的独立域名都能直接用
   base: './',
-  plugins: [cajEngine()],
-  worker: { format: 'es', plugins: () => [cajEngine(), etEngine()] },
+  plugins: [cajEngine(), ofdEngine({ inWorker: false })],
+  worker: { format: 'es', plugins: () => [cajEngine(), etEngine(), ofdEngine({ inWorker: true })] },
   optimizeDeps: { exclude: ['caj2pdf-rust', 'xlsx'] },
   resolve: { alias: [{ find: /^pdf-lib$/, replacement: at('./src/pdf-lib-interop.js') }] },
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,
-    rollupOptions: { input: { home: at('./index.html'), caj: at('./caj-to-pdf/index.html'), et: at('./et-to-xlsx/index.html'), privacy: at('./privacy/index.html') } },
+    rollupOptions: { input: { home: at('./index.html'), ofd: at('./ofd-to-pdf/index.html'), caj: at('./caj-to-pdf/index.html'), et: at('./et-to-xlsx/index.html'), privacy: at('./privacy/index.html') } },
   },
 });
