@@ -1,0 +1,1 @@
+import{t}from"./worker-BN_xiM4r.js";var e=/* @__PURE__ */ t(((t,e)=>{e.exports={}}));export default e();

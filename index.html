@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>OFD Viewer: open .ofd files and save as PDF, no upload</title>
+<meta name="description" content="Open a Chinese OFD file (e-invoice, contract, official notice) in your browser and save it as PDF. Red seals are shown. The file never leaves your device.">
+<link rel="canonical" href="https://gityuantao.github.io/open-china-files/">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta property="og:title" content="OFD Viewer: open .ofd files and save as PDF">
+<meta property="og:description" content="Opens Chinese OFD files in your browser, seals included. Nothing is uploaded.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gityuantao.github.io/open-china-files/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Open China Files: OFD Viewer","url":"https://gityuantao.github.io/open-china-files/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+  <script type="module" crossorigin src="./assets/home-BY0TtNmQ.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/files-B_GcbDpN.js">
+  <link rel="modulepreload" crossorigin href="./assets/sample-CdkCB-G6.js">
+  <link rel="stylesheet" crossorigin href="./assets/style-Ct_uR5tT.css">
+</head>
+<body>
+<header class="wrap"><a class="brand" href="./">Open China Files</a><nav aria-label="Tools"><a href="./" aria-current="page">OFD</a><a href="./ofd-to-pdf/">OFD batch</a><a href="./caj-to-pdf/">CAJ</a><a href="./et-to-xlsx/">ET</a></nav></header>
+<main>
+  <div class="wrap">
+    <h1>Open an OFD file and save it as PDF</h1>
+    <p class="lead">OFD is the format China uses for e-invoices, contracts and official notices. Read yours here, red seals included. The file stays on your device.</p>
+    <div id="drop">
+      <input id="file" type="file" accept=".ofd,application/ofd">
+      <label class="button" for="file">Choose an .ofd file</label>
+      <p>Or drop it anywhere on this page. No file at hand? <button class="link" id="sample" type="button">Open a sample</button></p>
+      <p>Have several? <a href="./ofd-to-pdf/">Turn them all into PDF at once</a></p>
+    </div>
+    <p id="status" role="status"></p>
+  </div>
+  <div id="viewer" hidden>
+    <div class="wrap">
+      <div class="actions">
+        <button class="main" id="pdf" type="button">Download PDF</button>
+        <button id="text" type="button">Download text</button>
+      </div>
+      <section id="invoice" aria-label="Invoice details" hidden></section>
+      <section class="file-info" hidden><h2>Electronic seals in this file (shown, not verified)</h2><ul id="seals"></ul></section>
+      <section class="file-info" hidden><h2>Good to know about this file</h2><ul id="notes"></ul></section>
+    </div>
+    <div id="pages"></div>
+  </div>
+</main>
+<article>
+  <div class="wrap">
+    <h2>What is an OFD file?</h2>
+    <p>OFD stands for Open Fixed-layout Document. It is China’s national standard for documents with a fixed page layout, GB/T 33190-2016, and it does the same job as PDF. Chinese tax invoices, bank receipts, permits and government letters are often sent as .ofd files.</p>
+    <p>Adobe Acrobat, Preview and Microsoft Office do not open OFD, so people outside China usually need a converter.</p>
+    <p>Have a paper from CNKI instead? Use <a href="./caj-to-pdf/">CAJ to PDF</a>. For a WPS spreadsheet, use <a href="./et-to-xlsx/">ET to XLSX</a>.</p>
+    <h2>Can I read a Chinese VAT invoice in English?</h2>
+    <p>Open a VAT e-invoice to see English labels above the first page. Names and item descriptions stay in Chinese. You can download the table as CSV. Import invoice numbers and tax IDs as text in your spreadsheet to keep every digit.</p>
+    <p>This works with common ordinary and special VAT e-invoices that contain text. Scans and some layouts cannot be read. Always check the figures against the original.</p>
+    <h2>Is the PDF a valid replacement for the original?</h2>
+    <p>Use the PDF for reading, printing and sharing. An OFD file can carry a digital signature, and that signature does not survive conversion. If the document is an invoice or a contract, keep the original .ofd file for your records.</p>
+    <h2>Does this page check the seal?</h2>
+    <p>No. It draws the red seal and lists the name and date stored with it, but it does not test whether the signature is genuine. To check a Chinese tax invoice, use the State Taxation Administration’s verification site, <a href="https://inv-veri.chinatax.gov.cn/" rel="noopener">inv-veri.chinatax.gov.cn</a>.</p>
+    <h2>Why does the typeface look different?</h2>
+    <p>Many OFD files name a font, such as SimSun or KaiTi, without including it. This page uses Noto Serif for those parts. Fonts that are included in the file are kept. The PDF carries its own fonts, so it looks the same on a computer with no Chinese fonts installed.</p>
+    <h2>What does not work yet?</h2>
+    <ul>
+      <li>Password-protected OFD files</li>
+      <li>TIFF pictures inside an OFD file, which are left blank</li>
+      <li>A few rare characters, which are listed after you make the PDF</li>
+    </ul>
+    <h2>How do I know my file is not uploaded?</h2>
+    <p>This site has no server that could receive it. After the page has loaded and you have opened the sample and saved it as PDF once, you can disconnect from the internet and open your own file. More on the <a href="./privacy/">privacy page</a>.</p>
+  </div>
+</article>
+<footer class="wrap">
+  <p><a href="./privacy/">Privacy</a> · <a href="./licenses.txt">Open-source licenses</a> · <a href="https://github.com/gityuantao/open-china-files/issues" rel="noopener">Report a file that does not open</a></p>
+  <p>Do not attach private documents to a public report. Describe the problem instead.</p>
+</footer>
+</body>
+</html>

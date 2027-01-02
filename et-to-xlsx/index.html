@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>ET to XLSX: open WPS .et spreadsheets in your browser, no upload</title>
+<meta name="description" content="Open a WPS Spreadsheets .et file without WPS Office, look at every sheet, and save it as XLSX or CSV. The file never leaves your device.">
+<link rel="canonical" href="https://gityuantao.github.io/open-china-files/et-to-xlsx/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta property="og:title" content="ET to XLSX, without uploading">
+<meta property="og:description" content="Open WPS .et spreadsheets in your browser and save them as XLSX or CSV.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gityuantao.github.io/open-china-files/et-to-xlsx/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Open China Files: ET to XLSX","url":"https://gityuantao.github.io/open-china-files/et-to-xlsx/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+  <script type="module" crossorigin src="../assets/et-BtbUvqul.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/files-B_GcbDpN.js">
+  <link rel="stylesheet" crossorigin href="../assets/style-Ct_uR5tT.css">
+</head>
+<body>
+<header class="wrap"><a class="brand" href="../">Open China Files</a><nav aria-label="Tools"><a href="../">OFD</a><a href="../ofd-to-pdf/">OFD batch</a><a href="../caj-to-pdf/">CAJ</a><a href="../et-to-xlsx/" aria-current="page">ET</a></nav></header>
+<main>
+  <div class="wrap">
+    <h1>Open an ET file and save it as XLSX</h1>
+    <p class="lead">ET is the spreadsheet format of WPS Office. Look through the sheets here, then download them for Excel, Numbers or Google Sheets. The file stays on your device.</p>
+    <div id="drop">
+      <input id="file" type="file" accept=".et,.ett">
+      <label class="button" for="file">Choose an .et file</label>
+      <p>Or drop it anywhere on this page. No file at hand? <button class="link" id="sample" type="button">Open a sample</button></p>
+    </div>
+    <p id="status" role="status"></p>
+  </div>
+  <div id="book" hidden>
+    <div class="wrap">
+      <div class="actions">
+        <button class="main" id="xlsx" type="button">Download XLSX</button>
+        <button id="csv" type="button">Download this sheet as CSV</button>
+      </div>
+      <ul id="notes" hidden></ul>
+      <div id="tabs" role="group" aria-label="Sheets"></div>
+      <p class="hint" id="hidden-note" hidden>Rows and columns that are hidden in the file are shown here in grey. They stay hidden in the XLSX.</p>
+      <p class="hint" id="wide-note" hidden>Only the first 256 columns are shown here. The downloads have all of them.</p>
+    </div>
+    <div id="grid" tabindex="0" role="region" aria-label="Sheet contents"></div>
+    <div class="wrap"><button id="more" type="button" hidden></button></div>
+  </div>
+</main>
+<article>
+  <div class="wrap">
+    <h2>What is an ET file?</h2>
+    <p>ET is the older file format of WPS Spreadsheets, part of the WPS Office suite that is widely used in China. WPS can also save as XLSX, but some offices still send .et files, and many spreadsheet programs do not list .et as a type they open.</p>
+    <h2>What is kept in the XLSX?</h2>
+    <ul>
+      <li>Text, numbers, dates and the way they are written, such as ¥1,200.00 or 15%</li>
+      <li>Formulas and their last results</li>
+      <li>Merged cells, column widths and row heights</li>
+      <li>All sheets, and which sheets, rows and columns are hidden</li>
+      <li>Links and comments</li>
+    </ul>
+    <h2>What is lost?</h2>
+    <ul>
+      <li>Fonts, colours, borders, alignment and line wrapping</li>
+      <li>Charts, pictures and shapes</li>
+      <li>Colour rules, drop-down lists, frozen rows and column groups</li>
+      <li>Pivot tables and macros. The last values of a pivot table stay</li>
+      <li>Formulas that read from another workbook. Their last results stay</li>
+    </ul>
+    <p>After you open a file, this page tells you if it found charts, pictures or other parts that will be missing. If you need those, ask the sender to save the file as XLSX in WPS.</p>
+    <h2>What is in the CSV?</h2>
+    <p>The sheet you are looking at, written the way you see it, hidden rows included. CSV has no formulas and no merged cells. When you import it, set long ID numbers to text, or your spreadsheet may round them.</p>
+    <p>Amounts that WPS spells out in Chinese characters, such as 壹仟, appear as digits on this page and in the CSV. The XLSX keeps the original setting.</p>
+    <h2>Which files do not work?</h2>
+    <p>Files with a password. WPS text documents (.wps) and slide shows (.dps) do not work here either.</p>
+    <h2>Is my spreadsheet uploaded?</h2>
+    <p>No. Your browser does the work. Once this page has loaded, you can turn off the internet and open your file. More on the <a href="../privacy/">privacy page</a>.</p>
+  </div>
+</article>
+<footer class="wrap">
+  <p><a href="../">Open an OFD file</a> · <a href="../caj-to-pdf/">Convert a CAJ file</a> · <a href="../privacy/">Privacy</a> · <a href="../licenses.txt">Open-source licenses</a> · <a href="https://github.com/gityuantao/open-china-files/issues" rel="noopener">Report a file that does not open</a></p>
+  <p>Do not attach private spreadsheets to a public report. Describe the problem instead.</p>
+</footer>
+</body>
+</html>

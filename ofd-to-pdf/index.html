@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>OFD to PDF: convert many .ofd files at once, no upload</title>
+<meta name="description" content="Convert a whole batch of OFD files to PDF in your browser. Download them as a ZIP or merge them into one PDF. The files never leave your device.">
+<link rel="canonical" href="https://gityuantao.github.io/open-china-files/ofd-to-pdf/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta property="og:title" content="OFD to PDF, many files at once">
+<meta property="og:description" content="Convert a batch of OFD files in your browser. Get a ZIP or one merged PDF.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gityuantao.github.io/open-china-files/ofd-to-pdf/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebApplication","name":"Open China Files: OFD to PDF","url":"https://gityuantao.github.io/open-china-files/ofd-to-pdf/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+  <script type="module" crossorigin src="../assets/ofd-DxxEFWkf.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/files-B_GcbDpN.js">
+  <link rel="modulepreload" crossorigin href="../assets/sample-CdkCB-G6.js">
+  <link rel="stylesheet" crossorigin href="../assets/style-Ct_uR5tT.css">
+</head>
+<body>
+<header class="wrap"><a class="brand" href="../">Open China Files</a><nav aria-label="Tools"><a href="../">OFD</a><a href="../ofd-to-pdf/" aria-current="page">OFD batch</a><a href="../caj-to-pdf/">CAJ</a><a href="../et-to-xlsx/">ET</a></nav></header>
+<main>
+  <div class="wrap">
+    <h1>Convert many OFD files to PDF</h1>
+    <p class="lead">Add a month of invoices in one go. Take the PDFs as a ZIP, or merged into a single PDF. Everything is done on your device.</p>
+    <div id="drop">
+      <input id="file" type="file" accept=".ofd,application/ofd" multiple>
+      <label class="button" for="file">Choose OFD files</label>
+      <p>Or drop them anywhere on this page. No file at hand? <button class="link" id="sample" type="button">Try a sample</button></p>
+      <p>Just want to read one? <a href="../">Open it in the viewer</a></p>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="batch" hidden>
+      <div id="work" hidden>
+        <progress id="bar" aria-labelledby="count"></progress>
+        <span id="count"></span>
+        <button id="cancel" type="button">Cancel</button>
+      </div>
+      <div class="actions" id="actions">
+        <button class="main" id="zip" type="button">Download all as ZIP</button>
+        <button id="merge" type="button">Merge into one PDF</button>
+        <button id="rest" type="button"></button>
+        <button id="clear" type="button">Clear the list</button>
+      </div>
+      <section id="failed" hidden><h2>Not converted</h2><ul class="files" id="failed-files"></ul></section>
+      <ul class="files" id="converted"></ul>
+    </div>
+  </div>
+</main>
+<article>
+  <div class="wrap">
+    <h2>What if one file is broken?</h2>
+    <p>The others still convert. A file that fails is listed separately with the reason, and it is left out of the ZIP and the merged PDF.</p>
+    <h2>In what order are files merged?</h2>
+    <p>In the order of the list. Files you add together are sorted by name, so 2.ofd comes before 10.ofd. Files you add later go to the end.</p>
+    <h2>What if two files have the same name?</h2>
+    <p>Both are kept. The second one gets a number, such as invoice (2).pdf.</p>
+    <h2>How many files can I add?</h2>
+    <p>There is no set number. Your own computer does the work, so the limit is its memory. Each file can be up to 200 MB. If a very large batch stops, do it in smaller groups.</p>
+    <h2>Should I check the PDFs?</h2>
+    <p>Yes, if a file has a note next to it. The note tells you about pictures or characters that could not be drawn. The <a href="../">OFD viewer</a> explains what changes in a PDF, and why you should keep the original invoice or contract.</p>
+    <h2>Can I use it offline?</h2>
+    <p>Yes. Convert one file first, so that the converter is loaded. After that you can turn off the internet. More on the <a href="../privacy/">privacy page</a>.</p>
+  </div>
+</article>
+<footer class="wrap">
+  <p><a href="../">Open an OFD file</a> · <a href="../privacy/">Privacy</a> · <a href="../licenses.txt">Open-source licenses</a> · <a href="https://github.com/gityuantao/open-china-files/issues" rel="noopener">Report a file that does not convert</a></p>
+  <p>Do not attach private documents to a public report. Describe the problem instead.</p>
+</footer>
+</body>
+</html>
